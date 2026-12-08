@@ -1,0 +1,20 @@
+[project]
+name = "vast-integrator"
+version = "0.1.0"
+description = "Reference code for adding Vast.ai to an orchestrator: search, create, wait, label, clean up. Skeleton only."
+authors = [
+    { name = "Will", email = "12600272+wbrennan899@users.noreply.github.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.34.2",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
