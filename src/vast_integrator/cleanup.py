@@ -83,7 +83,13 @@ def sweep_orphans(
     Includes stopped instances: a paused, outbid instance keeps billing storage. Each
     destroy is confirmed by listing. A failure is recorded and the sweep goes on.
     Run it when the tool starts and on a schedule.
+
+    Raises:
+        ValueError: ``prefix`` does not end with ``":"``. Without the separator, ``"gha"``
+            would also match another tool's ``"gha-nightly:..."`` labels.
     """
+    if not prefix.endswith(SEP):
+        raise ValueError(f"prefix {prefix!r} must end with {SEP!r}; use label_prefix(tool)")
     result = SweepResult()
     t = now()
     for inst in find_by_prefix(client, prefix):

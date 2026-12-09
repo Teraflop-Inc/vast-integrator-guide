@@ -57,7 +57,7 @@ A starting set, used in some form by dstack, tempera, and others:
 |---|---|---|
 | `verified` | `{"eq": true}` | Hosts that passed Vast's checks. |
 | `rentable` | `{"eq": true}` | Can be rented now. |
-| `rented` | `{"eq": false}` | Not already rented by someone else. |
+| `rented` | `{"eq": false}` | Leaves out offers on machines where you already rent GPUs. `true` includes them. |
 | `reliability2` | `{"gte": 0.98}` | Past uptime. Across 2190 live offers on 2026-12-08, 71% were at or above 0.98. dstack defaults to 0.9. |
 | `direct_port_count` | `{"gte": 1}` or more | Direct ports, so SSH and your services do not go through a proxy. Ask for as many as you expose. |
 | `inet_down` | `{"gte": 500}` (Mbps) | Image and model downloads. A slow host can spend more time downloading than computing. |
@@ -234,7 +234,7 @@ Plan for these, measured on live rentals of RTX 3090s between 2026-12-08 and 12-
 
 If you move, destroy the paused instance first. Otherwise it keeps billing storage and can wake up later and run the same job a second time.
 
-**Resuming somewhere else.** A job can only move if its state lives off the machine: volumes are local to one machine (section 11). The job saves checkpoints to object storage on an interval and loads the newest one on start. In the live tests above, the time from an outbid to a new rental was 5 to 12 seconds, and to the job's first new step 33 to 39 seconds when the new host already had the image, and 188 seconds when it had to download it.
+**Resuming somewhere else.** A job can only move if its state lives off the machine: volumes are local to one machine (section 11). The job saves checkpoints to object storage on an interval and loads the newest one on start. In four recoveries in the live tests above, a new instance was rented 4.5 to 11.7 seconds after the outbid. The job's first new step came 33 and 39 seconds after the outbid on two hosts that already had the image; 142.5 seconds on a host that had the image but took 107 seconds to download a tool the job fetched at start (rclone); and 188 seconds on a host that had to download the image. Put the tools your job needs in the image.
 
 Two things go wrong when a tool re-rents automatically. Both are about an old instance coming back:
 
@@ -336,7 +336,7 @@ destroy_instance(client, rental.instance_id)
 
 For interruptible instances, search with `kind="bid"` and pass `bids_for=bids_for_offer(max_price)` to `create_first_available`.
 
-The package has unit tests against a fake Vast API, and a script that rents real instances and checks each step. On 2026-12-09 that script rented five instances on GPUs at $0.03 to $0.05 per hour and checked search, create, the ready wait (with an HTTP check on a mapped port), labels, listing, the janitor, the on-instance deadline (with `curl` and with `python3`), idempotent destroy, and an interruptible rental with a bid change. It cost under $0.01.
+The package has unit tests against a fake Vast API, and a script that rents real instances and checks each step. On 2026-12-09 that script rented four instances on GPUs at $0.03 to $0.05 per hour and checked search, create, the ready wait (with an HTTP check on a mapped port), labels, listing, the janitor, the on-instance deadline (with `curl` and with `python3`), idempotent destroy, and an interruptible rental with a bid change. It cost under $0.01. A fifth instance, rented separately, checked the on-instance deadline with runtype `ssh`.
 
 ## 13. Checklist before you ship (DRAFT)
 
@@ -379,7 +379,7 @@ Read on 2026-12-09 unless noted. "Runner" is Teraflop-Inc/vast-gpu-runner at `50
 | 7 | `dph_base` equals the bid and follows a bid change | Live: 64982064, bid $0.02667 then $0.02934 |
 | 7 | Outbid shows in `intended_status`/`cur_state` in 0.7 to 0.9 s, `actual_status` lags | vast-resume `docs/test-results.md` |
 | 7 | No SIGTERM in 4 of 4 forced outbids; 2 of 4 jobs outbid naturally at 54 s | vast-resume `docs/test-results.md` (3 forced on 12-08, live3 on 12-09) |
-| 7 | Recovery 5 to 12 s to rent, 33 to 39 s or 188 s to first step | vast-resume `docs/test-results.md` |
+| 7 | Recovery 4.5 to 11.7 s to rent; to first step 33 s (demo1), 38.8 s (demo2 #2), 142.5 s (demo2 #3, 107 s rclone download), 187.5 s (live3, image pull) | vast-resume `docs/test-results.md` |
 | 7 | Lease fencing, per-attempt labels, no `:` in job names | vast-resume `README.md` ("Fencing", "Renting twice"), `cli.py` `check_job_name` |
 | 7 | Change bid endpoint and body | https://docs.vast.ai/api-reference/instances/change-bid.md |
 | 10 | Three jobs, labels, four cleanup layers, janitor for unstarted instances, retries, secrets, forks, timings | Runner `README.md`, `docs/vast-docs-page.md`, `src/modes.mjs`, `src/lib.mjs` |
@@ -388,9 +388,11 @@ Read on 2026-12-09 unless noted. "Runner" is Teraflop-Inc/vast-gpu-runner at `50
 | 11 | 403 "access denied to volumes" across machines | RESEARCH.md, test of 2026-12-03 |
 | 11 | Cloud Sync providers, credentials on host, works while stopped | https://docs.vast.ai/guides/instances/storage/cloud-sync.md, https://docs.vast.ai/guides/instances/storage/data-movement.md |
 | 11 | Bandwidth billed per byte both ways in every state | https://docs.vast.ai/guides/reference/billing.md |
+| 2 | `rented: true` includes offers where the calling user already rents GPUs | https://docs.vast.ai/api-reference/search/search-offers.md |
+| 2 | `inet_down` in Mbps | The search-offers reference says MB/s. Inferred Mbps from observed values: a live search reported in review of this draft on 2026-12-09 returned a median of 1092 and a maximum of 15802, implausible as MB/s (15802 MB/s is about 126 Gbit/s). Not rerun here. |
 | 11 | `inet_down_cost`/`inet_up_cost` in $/GB | https://docs.vast.ai/api-reference/search/search-offers.md |
 | 11 | Median upload $0.0117/GB, 4090 median min_bid $0.373, $0.14/h, 38% | vast-resume `docs/test-results.md` ("Bandwidth, from live offers") |
-| 12 | What the module does; live run results | This repository: `src/vast_integrator/`, `tests/`, `runs/live-2026-12-09.json` |
+| 12 | What the module does; live run results (the script rented 64981846, 64981847, 64981848 and 64982064; 64982182 was the separate SSH run) | This repository: `src/vast_integrator/`, `tests/`, `runs/live-2026-12-09.json` |
 
 Claims cut or changed while finishing:
 

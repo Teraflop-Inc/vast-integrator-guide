@@ -37,6 +37,7 @@ class FakeVast:
         self.delete_ignored: set[int] = set()  # DELETE says success but the instance stays
         self.page_size = 25
         self.pending: list[dict] = []  # instances from an unclear create that show up at the next create
+        self.max_calls = 1000  # a client loop that never ends fails the test instead of hanging it
 
     def client(self, clock: Clock | None = None, **kw) -> VastClient:
         clock = clock or Clock()
@@ -65,6 +66,8 @@ class FakeVast:
         params = {k: v[0] for k, v in urllib.parse.parse_qs(parsed.query).items()}
         data = json.loads(body) if body else None
         self.calls.append((method, parsed.path, params, data))
+        if len(self.calls) > self.max_calls:
+            raise AssertionError(f"more than {self.max_calls} requests; is a loop stuck?")
         if self.throttle:
             self.throttle -= 1
             return 429, '{"detail": "slow down"}'
@@ -150,7 +153,12 @@ class FakeVast:
             return 502, {"raw": "Bad Gateway"}
         return 200, {"success": True, "new_contract": iid}
 
+    LIST_PARAMS = frozenset({"limit", "select_filters", "select_cols", "after_token"})
+
     def _list(self, params: dict) -> tuple[int, Any]:
+        unknown = params.keys() - self.LIST_PARAMS
+        if unknown:
+            return 400, {"success": False, "error": "invalid_args", "msg": f"unknown parameters {sorted(unknown)}"}
         filters = json.loads(params.get("select_filters", "{}"))
         rows = sorted(self.instances.values(), key=lambda i: i["id"])
         for col, cond in filters.items():

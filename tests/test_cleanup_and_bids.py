@@ -54,6 +54,15 @@ def test_sweep_asks_about_unstarted_instances_and_dry_run_destroys_nothing():
     assert r.destroyed == [done] and r.skipped_unstarted == [live] and fake.deleted == []
 
 
+@pytest.mark.parametrize("bad", ["t", "", "t:x"])
+def test_sweep_prefix_must_end_with_the_separator(bad):
+    fake = FakeVast()
+    fake.add_instance(label="t-other:a", start_date=NOW - 3600)
+    with pytest.raises(ValueError):
+        sweep_orphans(fake.client(), prefix=bad, now=lambda: NOW)
+    assert fake.deleted == []
+
+
 def test_sweep_records_failures_and_goes_on():
     fake = FakeVast()
     a = fake.add_instance(label="t:a", start_date=NOW - 3600)

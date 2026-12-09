@@ -161,6 +161,8 @@ def create_first_available(
     label, and this function destroys it if it sees it; otherwise the sweep will.
 
     Raises:
+        ValueError: an interruptible offer came up and ``bids_for`` is None. Without a
+            price the create would rent on-demand instead.
         VastError: no offer rented after ``max_offers`` offers.
     """
     from vast_integrator.cleanup import make_label
@@ -172,6 +174,8 @@ def create_first_available(
         if tried >= max_offers:
             break
         tried += 1
+        if offer.kind == "bid" and bids_for is None:
+            raise ValueError(f"offer {offer.id} is interruptible; pass bids_for (see bids.bids_for_offer)")
         bids: list[float | None] = list(bids_for(offer)) if (bids_for and offer.kind == "bid") else [None]
         for bid in bids:
             label = make_label(tool, run_id, attempt)

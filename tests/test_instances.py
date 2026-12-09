@@ -81,6 +81,13 @@ def test_first_available_walks_offers_and_bid_ladder():
     assert r.offer.id == 2 and r.bid == 0.11 and r.label == "testtool:run1:a1" and not r.adopted
 
 
+def test_bid_offer_without_bids_for_raises_instead_of_renting_on_demand():
+    fake = FakeVast()
+    with pytest.raises(ValueError, match="bids_for"):
+        create_first_available(fake.client(), offers((1, "bid")), SPEC)
+    assert not [c for c in fake.calls if c[0] == "PUT"], "nothing was created"
+
+
 def test_unclear_create_is_adopted_by_label_not_resent():
     fake = FakeVast()
     fake.create_script = ["unclear_created"]
@@ -118,6 +125,17 @@ def test_wait_ready_needs_running_ip_and_ports_then_check():
     r = wait_ready(fake.client(clock), iid, ports=(8080,), check=lambda x: checks.append(x) or len(checks) > 1)
     assert r.public_ip == "1.2.3.4" and r.ports == {8080: 41234}
     assert len(checks) == 2, "check runs only once ports are mapped, and until it passes"
+
+
+def test_wait_ready_waits_for_the_ports_without_a_check():
+    fake = FakeVast()
+    iid = fake.add_instance(label="t:r")
+    fake.status_script[iid] = [
+        {"actual_status": "running", "public_ipaddr": "1.2.3.4", "ports": {}},
+        {"ports": {"8080/tcp": [{"HostIp": "0.0.0.0", "HostPort": "41234"}]}},
+    ]
+    r = wait_ready(fake.client(), iid, ports=(8080,))
+    assert r.ports == {8080: 41234}, "not ready until the wanted port is mapped"
 
 
 @pytest.mark.parametrize(
@@ -176,8 +194,9 @@ def test_list_paginates_and_prefix_filters_client_side():
     fake = FakeVast()
     for n in range(60):
         fake.add_instance(label=f"testtool:r{n}" if n % 2 else f"other:r{n}")
+    fake.add_instance(label="other:testtool:r99")
     c = fake.client()
-    assert len(list(list_instances(c))) == 60
+    assert len(list(list_instances(c))) == 61
     assert len([x for x in fake.calls if x[1] == "/api/v1/instances/"]) == 3, "pages of 25"
-    assert len(find_by_prefix(c, "testtool:")) == 30
+    assert len(find_by_prefix(c, "testtool:")) == 30, "the prefix must be at the start of the label"
     assert [i["label"] for i in find_by_label(c, "other:r4")] == ["other:r4"]
