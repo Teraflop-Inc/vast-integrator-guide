@@ -1,6 +1,6 @@
 # Outline: "Add Vast.ai to your orchestrator" (docs.vast.ai page)
 
-Every section is **DRAFT**: written, ready for review. Facts come from `RESEARCH.md`, the two tools this page draws on (the GitHub Actions GPU runner, CWORK-1342, and vast-resume, CWORK-1343), docs.vast.ai pages, and live tests of the reference module on 2026-12-09. Sources per section are at the end of this file, after the page.
+Every section is **DRAFT**: written, ready for review. Facts come from `RESEARCH.md`, the GitHub Actions GPU runner ([Teraflop-Inc/vast-gpu-runner](https://github.com/Teraflop-Inc/vast-gpu-runner)), docs.vast.ai pages, and live tests of the reference module on 2026-12-09.
 
 Text inside `{/* ... */}` is an MDX comment for the editor, not shown on the page.
 
@@ -129,7 +129,7 @@ Rules:
 
 - **A failed create can leave an instance behind.** When the response says `success: false` but carries a `new_contract`, a stopped instance exists. Destroy it. dstack and the vast-ai-skill both hit this.
 - **Offers go stale between search and create.** Try the next offer, or search again. `cancel_unavail` fails fast.
-- **Never resend a create that got no clear answer.** A timeout, a dropped connection or a 5xx can come after the instance was made. Look it up by its label instead (section 7). Both the GitHub Actions runner and vast-resume do this.
+- **Never resend a create that got no clear answer.** A timeout, a dropped connection or a 5xx can come after the instance was made. Look it up by its label instead (section 7). The GitHub Actions runner does this.
 - **Choose the runtype on purpose.** `args` runs your image as is. `ssh`, `ssh_direct` and `jupyter` replace the entrypoint with Vast's and run your `onstart` after it.
 - **`onstart` is limited to 4048 characters.** Compress and base64 longer scripts, or bake them into the image.
 - **`env` can be a JSON object.** Ports are keys like `"-p 8080:8080": "1"`. The API reference shows the Docker-flag string form (`"-e A=1 -p 8080:8080"`); the object form was tested on 2026-12-09 and mapped the port.
@@ -353,53 +353,3 @@ The package has unit tests against a fake Vast API, and a script that rents real
 - [ ] Each instance has an on-box deadline with `CONTAINER_API_KEY`.
 - [ ] The user's account key never leaves your tool.
 - [ ] 429s back off; list calls use `/api/v1/instances/`.
-
----
-
-# Sources (not part of the page)
-
-Read on 2026-12-09 unless noted. "Runner" is Teraflop-Inc/vast-gpu-runner at `500f4588`; "vast-resume" is Teraflop-Inc/vast-resume at `f91f0b08`. "Live" is `scripts/live_check.py` on 2026-12-09, results in `runs/live-2026-12-09.json`, plus one SSH-runtype run of the module (instance 64982182, self-destroyed 69 s after running).
-
-| Section | Claim | Source |
-|---|---|---|
-| 4 | `args` keeps the entrypoint and takes `args`/`args_str`; `onstart` runs after Vast's entrypoint with SSH/Jupyter runtypes | https://docs.vast.ai/api-reference/creating-instances-with-api.md, "Entrypoint Behavior" |
-| 4 | `env` as an object maps ports | Live: instance 64981846, `ports` had `8080/tcp` -> 40958 |
-| 4, 7 | Never resend an unclear create; adopt by label | Runner `src/clients.mjs` (`retryUnsure`), `src/modes.mjs` (`findCreated`); vast-resume `src/vast_resume/vast.py` (`VastUnclear`), `cli.py` (`adopt_after_unclear`) |
-| 5 | Outbid row, `"instances": null` row | vast-resume `docs/test-results.md`; live: GET on destroyed 64981846 returned 200 `{"instances": null}` |
-| 1, 6 | DELETE on a destroyed instance returns 404 `no_such_instance` | Live: second DELETE on 64981846 |
-| 6 | Labels of 100 characters and with `: / @ + = . _ -` and spaces are kept | Live: `label_probe` on 64981846 |
-| 6 | On-instance deadline works with `CONTAINER_API_KEY` | Live: 64981848 (`python3` path, `python:3.12-slim`, runtype `args`), 64982182 (`python:3.12`, runtype `ssh`) |
-| 6 | Janitor destroys unknown labeled instances, skips known ones | Live: 64981847 destroyed, 64981846 and 64981848 skipped |
-| 7 | Priority rules, paused not destroyed, resumes automatically | https://docs.vast.ai/guides/instances/choosing/instance-types.md, https://docs.vast.ai/guides/reference/faq/rental-types.md |
-| 7 | Stopped instances bill storage | https://docs.vast.ai/guides/reference/billing.md |
-| 7 | `cancel_unavail` defaults to false for interruptibles; 410 `no_such_ask` | https://docs.vast.ai/api-reference/instances/create-instance.md |
-| 7 | Losing bid without `cancel_unavail` creates a stopped instance | dstack `api_client.py` lines 15-29 (RESEARCH.md) |
-| 7 | 2 of 20 at `min_bid`, 12 of 20 with the ladder, median 7.5% | vast-resume `RESEARCH.md` (measurements of 2026-11-09); ladder values from vast-resume `cli.py` `LADDER` |
-| 7 | Same 410 for a lost bid and a gone offer | vast-resume `RESEARCH.md`, `cli.py` comment |
-| 7 | `dph_base` equals the bid and follows a bid change | Live: 64982064, bid $0.02667 then $0.02934 |
-| 7 | Outbid shows in `intended_status`/`cur_state` in 0.7 to 0.9 s, `actual_status` lags | vast-resume `docs/test-results.md` |
-| 7 | No SIGTERM in 4 of 4 forced outbids; 2 of 4 jobs outbid naturally at 54 s | vast-resume `docs/test-results.md` (3 forced on 12-08, live3 on 12-09) |
-| 7 | Recovery 4.5 to 11.7 s to rent; to first step 33 s (demo1), 38.8 s (demo2 #2), 142.5 s (demo2 #3, 107 s rclone download), 187.5 s (live3, image pull) | vast-resume `docs/test-results.md` |
-| 7 | Lease fencing, per-attempt labels, no `:` in job names | vast-resume `README.md` ("Fencing", "Renting twice"), `cli.py` `check_job_name` |
-| 7 | Change bid endpoint and body | https://docs.vast.ai/api-reference/instances/change-bid.md |
-| 10 | Three jobs, labels, four cleanup layers, janitor for unstarted instances, retries, secrets, forks, timings | Runner `README.md`, `docs/vast-docs-page.md`, `src/modes.mjs`, `src/lib.mjs` |
-| 10 | Cleanup job by label in another project | MastersThesis `benchmark-vast.yaml` lines 182-215 (RESEARCH.md) |
-| 11 | Volumes are local to one machine | https://docs.vast.ai/guides/instances/storage/volumes.md |
-| 11 | 403 "access denied to volumes" across machines | RESEARCH.md, test of 2026-12-03 |
-| 11 | Cloud Sync providers, credentials on host, works while stopped | https://docs.vast.ai/guides/instances/storage/cloud-sync.md, https://docs.vast.ai/guides/instances/storage/data-movement.md |
-| 11 | Bandwidth billed per byte both ways in every state | https://docs.vast.ai/guides/reference/billing.md |
-| 2 | `rented: true` includes offers where the calling user already rents GPUs | https://docs.vast.ai/api-reference/search/search-offers.md |
-| 2 | `inet_down` in Mbps | The search-offers reference says MB/s. Inferred Mbps from observed values: a live search reported in review of this draft on 2026-12-09 returned a median of 1092 and a maximum of 15802, implausible as MB/s (15802 MB/s is about 126 Gbit/s). Not rerun here. |
-| 11 | `inet_down_cost`/`inet_up_cost` in $/GB | https://docs.vast.ai/api-reference/search/search-offers.md |
-| 11 | Median upload $0.0117/GB, 4090 median min_bid $0.373, $0.14/h, 38% | vast-resume `docs/test-results.md` ("Bandwidth, from live offers") |
-| 12 | What the module does; live run results (the script rented 64981846, 64981847, 64981848 and 64982064; 64982182 was the separate SSH run) | This repository: `src/vast_integrator/`, `tests/`, `runs/live-2026-12-09.json` |
-
-Claims cut or changed while finishing:
-
-- Section 4's code sent `"args": ["-c", command]` with `"onstart": "/bin/sh"`. The docs say `onstart` is for the SSH and Jupyter runtypes, so the example now sends `["sh", "-c", command]`.
-- Section 4 said `env` "is a JSON object, not a `-e` string". The API reference documents the string form; the rule now says the object form works (tested).
-- Section 6's `vastai destroy instance` deadline line assumed the CLI is in the image. Replaced with a REST call; tested.
-- Section 6's tag line carried an open question for Vast about what it can count. Removed from the page.
-- Section 7's planned dstack outbid test (`cur_state == intended_status == next_state == "stopped"`) was replaced by vast-resume's measured test (`is_bid` and `intended_status == "stopped"`).
-- Section 7's planned note on Vast's agent skill saying "a lower bid" interrupts (vast-cli `vastai/SKILL.md` line 156, still on master `fbbe4c2b`) is left off the page; the page states the rule from the Instance Types page. The skill line should be fixed upstream.
-

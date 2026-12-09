@@ -1,4 +1,4 @@
-# CWORK-1344 research: what an integrator needs, what Vast's docs cover, what real integrations get wrong
+# Research: what an integrator needs, what Vast's docs cover, what real integrations get wrong
 
 Written 2026-12-08. Read-only. Nothing was rented, posted, or opened.
 
@@ -42,12 +42,6 @@ Short answer: **the single calls are documented well; the integration patterns a
 | Scoped API keys (extra row) | [Manage API keys](https://docs.vast.ai/guides/reference/api-keys.md), [Permissions](https://docs.vast.ai/api-reference/permissions.md). | **Covered.** |
 | Telling Vast which tool rented (extra row) | Not documented. vast-cli appends ` (via <agent-id>)` to its User-Agent when an AI agent runs it ([`vastai/_user_agent.py`](https://github.com/vast-ai/vast-cli/blob/fbbe4c2b6058dc0908a0681bc593b62ae609133c/vastai/_user_agent.py)), from `AI_AGENT` or a harness variable. SkyPilot tags every instance with env `__SOURCE=skypilot` ([utils.py line 228](https://github.com/skypilot-org/skypilot/blob/ed49b67cd433dc89b098a4fb4c0f0d63f7e53762/sky/provision/vast/utils.py#L228)). | **Not covered.** Whether Vast counts either is unknown. |
 
-### Overlap with the Vast MCP work (CWORK-1262)
-
-- CWORK-1262's research (2026-10-13) found no official Vast MCP. Since then Vast ships its own agent layer: a `vastai` agent skill (`npx skills add vast-ai/vast-cli --skill vastai`) and plugins for Claude Code, Codex and Cursor with `setup`, `status`, `cost`, `search` and `launch` commands ([Using Vast.ai with Agents](https://docs.vast.ai/guides/get-started/agents.md), opened). Its `status` command flags terminal states "so an agent's polling loop actually terminates".
-- That layer is for a person (or their agent) driving their own account. This page is for a tool author whose code rents for many users, unattended. The audiences differ; the facts (filters, terminal states, cleanup, bids) are shared. The page should link the skill, and the skill could link the page.
-- Overlap risk is low for the page and high for an MCP: Vast's plugins now cover most of what CWORK-1262 proposed for phase 1.
-
 ## 2. What real integrations do, and get wrong
 
 Six codebases, read at the commits above. Line links are permalinks.
@@ -58,7 +52,7 @@ Calls: SDK `search_offers` (query string), `create_instance`, `show_instance`, `
 
 | Problem | Where | Evidence |
 |---|---|---|
-| Sends `chunked=true georegion=true`; with vastai 1.11 these broke the GPU filter (issue #11308), then the API rejected them (CWORK-1287). Still in master today. | [utils.py lines 118-126](https://github.com/skypilot-org/skypilot/blob/ed49b67cd433dc89b098a4fb4c0f0d63f7e53762/sky/provision/vast/utils.py#L118-L126) | opened |
+| Sends `chunked=true georegion=true`; with vastai 1.11 these broke the GPU filter (issue #11308), then the API rejected them. Still in master today. | [utils.py lines 118-126](https://github.com/skypilot-org/skypilot/blob/ed49b67cd433dc89b098a4fb4c0f0d63f7e53762/sky/provision/vast/utils.py#L118-L126) | opened |
 | Rents `instance_list[0]` from a search with no order and no host-quality filter (no reliability, no verified, no ports). Default order is `score`, not price (measured). | [utils.py lines 132-139](https://github.com/skypilot-org/skypilot/blob/ed49b67cd433dc89b098a4fb4c0f0d63f7e53762/sky/provision/vast/utils.py#L132-L139) | opened, measured |
 | **Writes the user's account API key onto the rented host** (`echo "<key>" > ~/.vast_api_key` in onstart). The host machine belongs to a third party. Vast already injects a restricted `CONTAINER_API_KEY`. | [utils.py lines 202-205](https://github.com/skypilot-org/skypilot/blob/ed49b67cd433dc89b098a4fb4c0f0d63f7e53762/sky/provision/vast/utils.py#L202-L205) | opened; impact inferred |
 | Readiness loop has no timeout and no terminal-state exit: an instance that goes `exited` or `offline` never has `RUNNING` with an `ssh_port`, so `sky launch` waits forever while disk bills. | [instance.py lines 152-164](https://github.com/skypilot-org/skypilot/blob/ed49b67cd433dc89b098a4fb4c0f0d63f7e53762/sky/provision/vast/instance.py#L152-L164) | inferred |

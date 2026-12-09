@@ -1,6 +1,6 @@
 """Interruptible instances: the bid ladder, outbid detection, changing a bid (page section 7).
 
-The ladder and the outbid test come from vast-resume, which measured them on live rentals.
+The ladder and the outbid test were measured on live Vast rentals.
 """
 
 from __future__ import annotations
