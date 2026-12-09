@@ -29,5 +29,3 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["live: rents real Vast instances; needs VAST_API_KEY"]
-addopts = "-m 'not live'"

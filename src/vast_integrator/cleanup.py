@@ -13,7 +13,7 @@ from vast_integrator.errors import VastError
 from vast_integrator.instances import destroy_instance, find_by_prefix
 
 SEP = ":"
-# dstack ships 60-character names; keep under it so labels also fit their limit.
+# Vast accepted 100-character labels on 2026-12-09 and documents no limit; 60 matches dstack's names.
 MAX_LABEL_LEN = 60
 _PART = re.compile(r"[A-Za-z0-9._/@+=-]+")
 
