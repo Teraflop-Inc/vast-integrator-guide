@@ -1,29 +1,10 @@
 # Outline: "Add Vast.ai to your orchestrator" (docs.vast.ai page)
 
-Every section is **DRAFT**: written, ready for review. Facts come from `RESEARCH.md`, the GitHub Actions GPU runner ([Teraflop-Inc/vast-gpu-runner](https://github.com/Teraflop-Inc/vast-gpu-runner)), docs.vast.ai pages, and live tests of the reference module on 2026-12-09.
-
-Text inside `{/* ... */}` is an MDX comment for the editor, not shown on the page.
-
-| # | Section | Status |
-|---|---|---|
-| 0 | Who this page is for | DRAFT |
-| 1 | The five calls | DRAFT |
-| 2 | Good-host filters | DRAFT |
-| 3 | Pricing a search correctly | DRAFT |
-| 4 | Creating an instance | DRAFT |
-| 5 | Waiting until it is ready | DRAFT |
-| 6 | Labels and cleanup | DRAFT |
-| 7 | Interruptible instances: bids, outbids, resume | DRAFT |
-| 8 | SSH and ports | DRAFT (short) |
-| 9 | Errors, rate limits, and silent failures | DRAFT |
-| 10 | Running from CI | DRAFT |
-| 11 | Volumes and data | DRAFT (short) |
-| 12 | The reference module | DRAFT |
-| 13 | Checklist before you ship | DRAFT |
+Facts come from `RESEARCH.md`, the GitHub Actions GPU runner ([Teraflop-Inc/vast-gpu-runner](https://github.com/Teraflop-Inc/vast-gpu-runner)), docs.vast.ai pages, and live tests of the reference module on 2026-12-09.
 
 ---
 
-## 0. Who this page is for (DRAFT)
+## 0. Who this page is for
 
 You maintain a tool that rents GPUs for its users: a multi-cloud launcher, a job scheduler, a CI runner, an agent framework. You want Vast as one of its clouds.
 
@@ -31,7 +12,7 @@ This page is the short list of what to get right. Each item below has bitten a r
 
 If you are driving your own account from a coding agent instead, use the [Vast agent skill and plugins](https://docs.vast.ai/guides/get-started/agents.md).
 
-## 1. The five calls (DRAFT)
+## 1. The five calls
 
 An integration needs five calls. Everything else is optional.
 
@@ -47,7 +28,7 @@ Optional: `PUT /api/v0/instances/bid_price/{id}/` to change a bid ([change bid](
 
 All calls take `Authorization: Bearer <key>`. Ask your users for a key scoped to what your tool does ([permissions](https://docs.vast.ai/api-reference/permissions.md)); a read-only dashboard needs only `instance_read`.
 
-## 2. Good-host filters (DRAFT)
+## 2. Good-host filters
 
 Vast is a marketplace. Hosts differ in network, driver, and uptime. An unattended tool must filter, because nobody is watching to pick another machine.
 
@@ -67,7 +48,7 @@ A starting set, used in some form by dstack, tempera, and others:
 
 Let your users override each value. Publish your defaults in your own docs so users know why an offer was skipped.
 
-## 3. Pricing a search correctly (DRAFT)
+## 3. Pricing a search correctly
 
 Three request fields change what you get back. Leave them out and your price comparison is wrong.
 
@@ -99,7 +80,7 @@ def search(api_key, filters, disk_gb, max_price, kind):
 
 With `"type": "bid"`, `dph_total` in the response is the minimum bid plus storage (on 2026-12-08, one machine showed 0.869 on-demand and 0.204 in the bid search). So the same price cap works for both. If you send only the default search with a cap, machines whose on-demand price is above the cap disappear, along with their cheap interruptible price. That is dstack issue #4516.
 
-## 4. Creating an instance (DRAFT)
+## 4. Creating an instance
 
 ```python
 def create(api_key, offer_id, image, label, disk_gb, command, bid=None):
@@ -135,7 +116,7 @@ Rules:
 - **`env` can be a JSON object.** Ports are keys like `"-p 8080:8080": "1"`. The API reference shows the Docker-flag string form (`"-e A=1 -p 8080:8080"`); the object form was tested on 2026-12-09 and mapped the port.
 - **Never put the user's account API key on the instance.** The host machine belongs to someone else. Every instance already has `CONTAINER_API_KEY`, a key that can only start, stop or destroy that instance (section 6).
 
-## 5. Waiting until it is ready (DRAFT)
+## 5. Waiting until it is ready
 
 Poll `GET /api/v0/instances/{id}/` every 5 to 10 seconds, with a deadline.
 
@@ -151,7 +132,7 @@ Poll `GET /api/v0/instances/{id}/` every 5 to 10 seconds, with a deadline.
 
 "Running" is not "ready". Ready means: `running`, the ports you asked for appear in `ports`, and your service answers. Set a deadline for the whole wait (for example 15 minutes) and destroy on timeout. An instance that never starts still bills its disk.
 
-## 6. Labels and cleanup (DRAFT)
+## 6. Labels and cleanup
 
 Your tool will lose track of instances: a crash between create and saving the ID, a user's laptop going to sleep, a canceled CI job. Vast bills each one until it is destroyed. Plan for it from the start.
 
@@ -185,7 +166,7 @@ The key goes to `curl` on stdin, so it does not show in the process list. Not ev
 
 **Tag your traffic** so Vast can see which tool rented. SkyPilot sets `__SOURCE=skypilot` in every instance's env; do the same with your tool's name, and put it in your User-Agent.
 
-## 7. Interruptible instances: bids, outbids, resume (DRAFT)
+## 7. Interruptible instances: bids, outbids, resume
 
 Interruptible instances are the cheapest way to rent on Vast, often 50% or more below on-demand. Your tool has to handle three things on-demand never does: choosing a bid, noticing an outbid, and moving the work.
 
@@ -243,14 +224,14 @@ Two things go wrong when a tool re-rents automatically. Both are about an old in
 
 Because `:` separates the parts of the label, a job name must not contain `:`. Otherwise job `a:a1` would match the attempt-1 instances of job `a`.
 
-## 8. SSH and ports (DRAFT, short)
+## 8. SSH and ports
 
 - Ports map to random external ports. Read the real mapping from the instance's `ports` field (`"8080/tcp": [{"HostPort": "41234"}]`), with `public_ipaddr`. Do not guess from `ssh_port`.
 - Up to 64 open ports per instance ([Networking & Ports](https://docs.vast.ai/guides/instances/connect/networking.md)).
 - With `runtype: "args"`, run your own SSH server and expose its port, as dstack does. With `ssh_direct`, Vast runs SSH and installs the account's keys.
 - User reports to handle: some hosts write `/root/.ssh/authorized_keys` with the wrong owner, and sshd refuses it (fix ownership in `onstart`); the SSH gateway rejects `BatchMode=yes`.
 
-## 9. Errors, rate limits, and silent failures (DRAFT)
+## 9. Errors, rate limits, and silent failures
 
 - **429**: rate limits are per endpoint and per key and IP. There is no `Retry-After` header. Back off on your side (for example 1, 2, 4, 8 seconds) and poll less often.
 - **Error bodies vary.** Most look like `{"success": false, "error": "...", "msg": "..."}`; some have only `msg` or plain text. Check the HTTP status and `success`, and keep the raw text for your logs.
@@ -259,7 +240,7 @@ Because `:` separates the parts of the label, a job name must not contain `:`. O
 - **The CLI's exit code is not a result.** If you shell out to `vastai`, parse its JSON (`--raw`) and confirm state with a list.
 - **Pin your client library.** An open version range let one tool install an old SDK that could not launch anything.
 
-## 10. Running from CI (DRAFT)
+## 10. Running from CI
 
 In CI, jobs are canceled, runners die, and nobody watches the Vast console, so instances leak unless cleanup is built in. The `vast-gpu-runner` GitHub Action shows the whole pattern. The parts that carry over to any CI tool:
 
@@ -290,17 +271,17 @@ An instance that never started has no `start_date`, so the janitor cannot age it
 
 **What to expect.** In seven test runs on 2026-12-08 and 12-09, each on one RTX 3090 offered at $0.17 to $0.18 per hour, the runner was usually online 86 to 156 seconds after the start job began searching. One run took 449 seconds because the host had to download the image first. One offer listed at $0.170 per hour showed $0.208 per hour on the running instance, so report the instance's `dph_total`, not the offer's, when you show cost.
 
-A copy-paste workflow, the inputs, and the janitor workflow are in the *GPU CI with GitHub Actions* guide.{/* Link to that page once it is published. */} The same shape, one label per run plus a cleanup job that always runs and destroys by label, appears in an open-source benchmark workflow ([Nasus20202/MastersThesis](https://github.com/Nasus20202/MastersThesis/blob/1869694ae29774747fb4621b6edcc684c6945765/.github/workflows/benchmark-vast.yaml#L182-L215)).
+A copy-paste workflow, the inputs, and the janitor workflow are in the *GPU CI with GitHub Actions* guide ([draft](https://github.com/Teraflop-Inc/vast-gpu-runner/blob/main/docs/vast-docs-page.md)). The same shape, one label per run plus a cleanup job that always runs and destroys by label, appears in an open-source benchmark workflow ([Nasus20202/MastersThesis](https://github.com/Nasus20202/MastersThesis/blob/1869694ae29774747fb4621b6edcc684c6945765/.github/workflows/benchmark-vast.yaml#L182-L215)).
 
-## 11. Volumes and data (DRAFT, short)
+## 11. Volumes and data
 
 - **Volumes stay on one machine.** A volume can only be attached to instances on the machine it was created on ([Volumes](https://docs.vast.ai/guides/instances/storage/volumes.md)). An attach from another machine fails with HTTP 403 "access denied to volumes", which does not say "wrong machine". If your tool may rent a different machine next time (any interruptible job, section 7), keep the data off the machine.
 - **Move data with object storage or the Hugging Face Hub.** Copy from inside the instance with your own tools, or use Cloud Sync, which copies between an instance and Amazon S3, Backblaze, Dropbox, Google Drive or Hugging Face, even while the instance is stopped ([Cloud Sync](https://docs.vast.ai/guides/instances/storage/cloud-sync.md)). Cloud Sync copies the storage credentials onto the host, so give it a key scoped to one bucket. `vastai copy` moves data between two instances; between instances on the same machine or local network it is not charged as bandwidth ([Data Movement](https://docs.vast.ai/guides/instances/storage/data-movement.md)).
 - **Bandwidth is billed per byte in both directions, at each host's own price,** in every instance state ([Billing](https://docs.vast.ai/guides/reference/billing.md)). Offers carry the prices as `inet_down_cost` and `inet_up_cost`, in $/GB. It is not in `dph_total`. On 2026-12-09 the median upload price on verified 1x RTX 4090 interruptible offers was $0.0117/GB; a 1 GB checkpoint uploaded every 5 minutes then costs about $0.14/h, 38% of the median 4090 minimum bid ($0.373/h). Include bandwidth when you rank offers for data-heavy jobs, and let users filter on it (`"inet_up_cost": {"lte": 0.005}`).
 
-## 12. The reference module (DRAFT)
+## 12. The reference module
 
-`vast_integrator` is a small Python package that does sections 1 to 9 the way this page describes. Copy the parts you need, or depend on it. It uses only the standard library, so it adds nothing to your dependency tree.{/* Repository link: set when the repository is public. */}
+`vast_integrator` is a small Python package that does sections 1 to 9 the way this page describes. Copy the parts you need, or depend on it. It uses only the standard library, so it adds nothing to your dependency tree. Source: [Teraflop-Inc/vast-integrator-guide](https://github.com/Teraflop-Inc/vast-integrator-guide).
 
 | Module | What it does | Section |
 |---|---|---|
@@ -338,7 +319,7 @@ For interruptible instances, search with `kind="bid"` and pass `bids_for=bids_fo
 
 The package has unit tests against a fake Vast API, and a script that rents real instances and checks each step. On 2026-12-09 that script rented four instances on GPUs at $0.03 to $0.05 per hour and checked search, create, the ready wait (with an HTTP check on a mapped port), labels, listing, the janitor, the on-instance deadline (with `curl` and with `python3`), idempotent destroy, and an interruptible rental with a bid change. It cost under $0.01. A fifth instance, rented separately, checked the on-instance deadline with runtype `ssh`.
 
-## 13. Checklist before you ship (DRAFT)
+## 13. Checklist before you ship
 
 - [ ] Search sends `allocated_storage`, `order`, and `limit`.
 - [ ] Spot uses a separate `"type": "bid"` search.
